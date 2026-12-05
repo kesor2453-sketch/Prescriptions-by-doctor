@@ -64,6 +64,10 @@
   td.zero { color: var(--muted); opacity: .45; }
   th.soft, td.soft { color: var(--muted); }
   tbody tr.today td { background: var(--accent-soft); }
+  /* សៅរ៍ អាទិត្យ — ពណ៌ក្រហម */
+  tbody tr.we td { color: var(--c8); }
+  tbody tr.we td:first-child { font-weight: 600; }
+  tbody tr.we td.zero { color: var(--c8); opacity: .45; }
 
   .status { color: var(--muted); font-size: .85rem; padding: 36px 0; text-align: center; }
   .err { color: var(--c8); }
@@ -110,7 +114,7 @@
   <section id="v-daily" hidden>
     <div class="card">
       <h2>តារាងប្រចាំថ្ងៃ តាមគ្រូពេទ្យ</h2>
-      <p class="note">ជួរខាងក្រោមបង្អស់ជាសរុបប្រចាំខែ · ថ្ងៃនេះបានដាក់ពណ៌</p>
+      <p class="note">ជួរខាងក្រោមបង្អស់ជាសរុបប្រចាំខែ · សៅរ៍–អាទិត្យពណ៌ក្រហម · ថ្ងៃនេះមានផ្ទៃពណ៌</p>
       <div class="tablebox"><table id="table"></table></div>
     </div>
   </section>
@@ -286,7 +290,11 @@ function render() {
   const tb = t.createTBody();
   days.forEach(day => {
     const tr = tb.insertRow();
-    if (day === td) tr.className = 'today';
+    const wd = new Date(day + 'T00:00:00').getDay();          // 0 = អាទិត្យ, 6 = សៅរ៍
+    const cls = [];
+    if (wd === 0 || wd === 6) cls.push('we');
+    if (day === td) cls.push('today');
+    if (cls.length) tr.className = cls.join(' ');
     tr.insertCell().textContent = dayLabel(day);
     const dAll = monthRows.filter(r => r.date === day);
     const dRx = dAll.filter(r => r.doctor !== NO_RX);
