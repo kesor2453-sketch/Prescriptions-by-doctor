@@ -64,6 +64,9 @@
   td.zero { color: var(--muted); opacity: .45; }
   th.soft, td.soft { color: var(--muted); }
   tbody tr.today td { background: var(--accent-soft); }
+  td.off { color: var(--line); }
+  .tabs button[aria-pressed="true"], .btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  @media (prefers-color-scheme: dark) { .btn[aria-pressed="true"] { color: #06231f; } }
   /* សៅរ៍ អាទិត្យ — ពណ៌ក្រហម */
   tbody tr.we td { color: var(--c8); }
   tbody tr.we td:first-child { font-weight: 600; }
@@ -115,6 +118,10 @@
     <div class="card">
       <h2>តារាងប្រចាំថ្ងៃ តាមគ្រូពេទ្យ</h2>
       <p class="note">ជួរខាងក្រោមបង្អស់ជាសរុបប្រចាំខែ · សៅរ៍–អាទិត្យពណ៌ក្រហម · ថ្ងៃនេះមានផ្ទៃពណ៌</p>
+      <div class="bar2" style="margin-bottom:10px">
+        <button class="btn" id="onlyduty" type="button" aria-pressed="false">តែថ្ងៃយាម</button>
+        <span class="note" id="dutynote" style="margin:0"></span>
+      </div>
       <div class="tablebox"><table id="table"></table></div>
     </div>
   </section>
@@ -156,7 +163,7 @@ const todayKH = () => new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 
 
 const colorVars = ['--c1','--c2','--c3','--c4','--c5','--c6','--c7','--c8'];
 const css = getComputedStyle(document.documentElement);
-let ROWS = [], DOCS = [], COLORS = {}, VIEW = 'today';
+let ROWS = [], DOCS = [], COLORS = {}, VIEW = 'today', ONLY_DUTY = false;
 
 function el(tag, attrs = {}, text) {
   const e = document.createElement(tag);
@@ -300,22 +307,48 @@ function render() {
     const dRx = dAll.filter(r => r.doctor !== NO_RX);
     docs.forEach(d => {
       const n = dRx.filter(r => r.doctor === d).length;
-      const c = tr.insertCell(); c.textContent = fmt(n);
-      if (!n) c.className = 'zero'; else if (d === NO_DOCTOR) c.className = 'soft';
+      const c = tr.insertCell();
+      if (!n) { c.textContent = ONLY_DUTY ? '·' : '0'; c.className = ONLY_DUTY ? 'off' : 'zero'; }
+      else { c.textContent = fmt(n); if (d === NO_DOCTOR) c.className = 'soft'; }
     });
     tr.insertCell().textContent = fmt(dRx.length);
     const cn = tr.insertCell(); cn.className = 'soft'; cn.textContent = fmt(dAll.length - dRx.length);
   });
 
-  const tf = t.createTFoot().insertRow();
+  const foot = t.createTFoot();
+  const tf = foot.insertRow();
   tf.insertCell().textContent = 'សរុបខែ';
   byDoc.forEach(x => tf.insertCell().textContent = fmt(x.n));
   tf.insertCell().textContent = fmt(rx.length);
   tf.insertCell().textContent = fmt(monthRows.length - rx.length);
+
+  // ថ្ងៃយាម = ចំនួនថ្ងៃដែលគ្រូពេទ្យនោះចេញវេជ្ជបញ្ជា ≥ ១
+  const duty = {};
+  docs.forEach(d => { duty[d] = days.filter(day => rx.some(r => r.date === day && r.doctor === d)).length; });
+  const fd = foot.insertRow();
+  fd.insertCell().textContent = 'ថ្ងៃយាម';
+  docs.forEach(d => fd.insertCell().textContent = fmt(duty[d]));
+  fd.insertCell().textContent = fmt(days.length);
+  fd.insertCell().textContent = '';
+
+  const fa = foot.insertRow();
+  fa.insertCell().textContent = 'មធ្យម/ថ្ងៃយាម';
+  docs.forEach(d => fa.insertCell().textContent = duty[d] ? fmt(Math.round(byDoc.find(x => x.d === d).n / duty[d])) : '—');
+  fa.insertCell().textContent = days.length ? fmt(Math.round(rx.length / days.length)) : '—';
+  fa.insertCell().textContent = '';
+
+  $('dutynote').textContent = ONLY_DUTY
+    ? 'បង្ហាញតែថ្ងៃដែលគ្រូពេទ្យនោះមានវេជ្ជបញ្ជា · ថ្ងៃគ្មានយាមដាក់ ·'
+    : 'ចុច «តែថ្ងៃយាម» ដើម្បីលាក់ថ្ងៃដែលគ្រូពេទ្យនោះគ្មានវេជ្ជបញ្ជា';
 }
 
 document.querySelectorAll('.tabs button').forEach(b => {
   b.addEventListener('click', () => { VIEW = b.dataset.view; render(); });
+});
+$('onlyduty').addEventListener('click', () => {
+  ONLY_DUTY = !ONLY_DUTY;
+  $('onlyduty').setAttribute('aria-pressed', String(ONLY_DUTY));
+  render();
 });
 $('month').addEventListener('change', render);
 $('reload').addEventListener('click', load);
