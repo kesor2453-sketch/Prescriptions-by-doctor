@@ -64,12 +64,6 @@
   td.zero { color: var(--muted); opacity: .45; }
   th.soft, td.soft { color: var(--muted); }
   tbody tr.today td { background: var(--accent-soft); }
-  td.off { color: var(--line); }
-  td.sh-day   { color: var(--c3); font-weight: 600; }
-  td.sh-night { color: var(--c5); font-weight: 600; }
-  td.sh-full  { color: var(--c2); font-weight: 700; }
-  .tabs button[aria-pressed="true"], .btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
-  @media (prefers-color-scheme: dark) { .btn[aria-pressed="true"] { color: #06231f; } }
   /* សៅរ៍ អាទិត្យ — ពណ៌ក្រហម */
   tbody tr.we td { color: var(--c8); }
   tbody tr.we td:first-child { font-weight: 600; }
@@ -121,18 +115,6 @@
     <div class="card">
       <h2>តារាងប្រចាំថ្ងៃ តាមគ្រូពេទ្យ</h2>
       <p class="note">ជួរខាងក្រោមបង្អស់ជាសរុបប្រចាំខែ · សៅរ៍–អាទិត្យពណ៌ក្រហម · ថ្ងៃនេះមានផ្ទៃពណ៌</p>
-      <div class="bar2" style="margin-bottom:10px">
-        <button class="btn" id="onlyduty" type="button" aria-pressed="false">បង្ហាញវេន</button>
-        <label class="note" style="margin:0">យប់ចាប់ពី
-          <select id="night" aria-label="ម៉ោងចាប់ផ្តើមវេនយប់">
-            <option value="16">16:00</option>
-            <option value="17">17:00</option>
-            <option value="18" selected>18:00</option>
-            <option value="19">19:00</option>
-          </select>
-        </label>
-        <span class="note" id="dutynote" style="margin:0"></span>
-      </div>
       <div class="tablebox"><table id="table"></table></div>
     </div>
   </section>
@@ -174,21 +156,7 @@ const todayKH = () => new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 
 
 const colorVars = ['--c1','--c2','--c3','--c4','--c5','--c6','--c7','--c8'];
 const css = getComputedStyle(document.documentElement);
-let ROWS = [], DOCS = [], COLORS = {}, VIEW = 'today', ONLY_DUTY = false;
-
-// វេនគិតពីម៉ោងវេជ្ជបញ្ជា៖ មានតែម៉ោងថ្ងៃ = ព្រឹក · មានតែម៉ោងយប់ = យប់ · មានទាំងពីរ = ២៤ម៉ោង
-const SHIFT_NAME  = { day: 'ព្រឹក', night: 'យប់', full: '២៤ម៉ោង' };
-const SHIFT_LABEL = { day: 'ព',     night: 'យ',   full: '២៤' };
-function shiftOf(list) {
-  const nightFrom = +($('night') ? $('night').value : 18);
-  let d = false, n = false;
-  for (const r of list) {
-    const h = parseInt(String(r.time).slice(0, 2), 10);
-    if (isNaN(h)) continue;
-    if (h >= nightFrom || h < 6) n = true; else d = true;
-  }
-  return (d && n) ? 'full' : (n ? 'night' : 'day');
-}
+let ROWS = [], DOCS = [], COLORS = {}, VIEW = 'today';
 
 function el(tag, attrs = {}, text) {
   const e = document.createElement(tag);
@@ -331,59 +299,24 @@ function render() {
     const dAll = monthRows.filter(r => r.date === day);
     const dRx = dAll.filter(r => r.doctor !== NO_RX);
     docs.forEach(d => {
-      const mine = dRx.filter(r => r.doctor === d);
-      const c = tr.insertCell();
-      if (!mine.length) { c.textContent = ONLY_DUTY ? '·' : '0'; c.className = ONLY_DUTY ? 'off' : 'zero'; }
-      else {
-        c.textContent = ONLY_DUTY ? SHIFT_LABEL[shiftOf(mine)] : fmt(mine.length);
-        c.className = (d === NO_DOCTOR) ? 'soft' : (ONLY_DUTY ? 'sh-' + shiftOf(mine) : '');
-        if (ONLY_DUTY) c.title = d + ' · ' + SHIFT_NAME[shiftOf(mine)] + ' · ' + fmt(mine.length);
-      }
+      const n = dRx.filter(r => r.doctor === d).length;
+      const c = tr.insertCell(); c.textContent = fmt(n);
+      if (!n) c.className = 'zero'; else if (d === NO_DOCTOR) c.className = 'soft';
     });
     tr.insertCell().textContent = fmt(dRx.length);
     const cn = tr.insertCell(); cn.className = 'soft'; cn.textContent = fmt(dAll.length - dRx.length);
   });
 
-  const foot = t.createTFoot();
-  const tf = foot.insertRow();
+  const tf = t.createTFoot().insertRow();
   tf.insertCell().textContent = 'សរុបខែ';
   byDoc.forEach(x => tf.insertCell().textContent = fmt(x.n));
   tf.insertCell().textContent = fmt(rx.length);
   tf.insertCell().textContent = fmt(monthRows.length - rx.length);
-
-  // វេនតាមថ្ងៃ — ព្រឹក / យប់ / ២៤ម៉ោង
-  const tally = {};
-  docs.forEach(d => { tally[d] = { day: 0, night: 0, full: 0 }; });
-  days.forEach(day => docs.forEach(d => {
-    const mine = rx.filter(r => r.date === day && r.doctor === d);
-    if (mine.length) tally[d][shiftOf(mine)]++;
-  }));
-  ['day', 'night', 'full'].forEach(k => {
-    const fr = foot.insertRow();
-    fr.insertCell().textContent = SHIFT_NAME[k];
-    docs.forEach(d => {
-      const c = fr.insertCell();
-      c.textContent = tally[d][k] ? fmt(tally[d][k]) : '·';
-      if (!tally[d][k]) c.className = 'off';
-    });
-    fr.insertCell().textContent = fmt(docs.reduce((a, d) => a + tally[d][k], 0));
-    fr.insertCell().textContent = '';
-  });
-
-  $('dutynote').textContent = ONLY_DUTY
-    ? 'ប្រអប់បង្ហាញវេន៖ ព = ព្រឹក · យ = យប់ · ២៤ = ២៤ម៉ោង'
-    : 'ចុច «បង្ហាញវេន» ដើម្បីឲ្យប្រអប់បង្ហាញវេនជំនួសលេខ';
 }
 
 document.querySelectorAll('.tabs button').forEach(b => {
   b.addEventListener('click', () => { VIEW = b.dataset.view; render(); });
 });
-$('onlyduty').addEventListener('click', () => {
-  ONLY_DUTY = !ONLY_DUTY;
-  $('onlyduty').setAttribute('aria-pressed', String(ONLY_DUTY));
-  render();
-});
-$('night').addEventListener('change', render);
 $('month').addEventListener('change', render);
 $('reload').addEventListener('click', load);
 load();
