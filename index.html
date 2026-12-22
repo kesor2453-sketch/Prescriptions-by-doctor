@@ -37,6 +37,11 @@
   select, .btn { font: inherit; font-size: .9rem; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); }
   .btn { cursor: pointer; }
   .btn:hover { border-color: var(--accent); }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .seg button { font: inherit; font-size: .9rem; padding: 8px 14px; border: 0; background: var(--panel); color: var(--fg); cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: #fff; font-weight: 600; }
+  @media (prefers-color-scheme: dark) { .seg button[aria-pressed="true"] { color: #06231f; } }
   .spacer { flex: 1 1 auto; }
 
   .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 14px; }
@@ -88,6 +93,11 @@
   </div>
 
   <div class="bar2">
+    <div class="seg" id="seg" role="group" aria-label="ប្រភេទ visit">
+      <button type="button" data-t="ALL" aria-pressed="true">ទាំងអស់</button>
+      <button type="button" data-t="OPD" aria-pressed="false">OPD</button>
+      <button type="button" data-t="IPD" aria-pressed="false">IPD</button>
+    </div>
     <select id="month" aria-label="ខែ"></select>
     <span class="spacer"></span>
     <button class="btn" id="reload" type="button">↻ ផ្ទុកឡើងវិញ</button>
@@ -102,6 +112,7 @@
       <div class="card tile"><div class="k">គ្រូពេទ្យ</div><div class="v" id="d-docs">—</div></div>
       <div class="card tile"><div class="k">ច្រើនជាងគេ</div><div class="v sm" id="d-top">—</div></div>
       <div class="card tile"><div class="k">គ្មានវេជ្ជបញ្ជា</div><div class="v" id="d-nor">—</div></div>
+      <div class="card tile"><div class="k">IPD ថ្ងៃនេះ</div><div class="v" id="d-ipd">—</div></div>
     </div>
     <div class="card">
       <h2 id="d-head">ថ្ងៃនេះ</h2>
@@ -126,6 +137,7 @@
       <div class="card tile"><div class="k">ចំនួនថ្ងៃ</div><div class="v" id="m-days">—</div></div>
       <div class="card tile"><div class="k">គ្រូពេទ្យ</div><div class="v" id="m-docs">—</div></div>
       <div class="card tile"><div class="k">មធ្យមក្នុងមួយថ្ងៃ</div><div class="v" id="m-avg">—</div></div>
+      <div class="card tile"><div class="k">IPD ក្នុងខែ</div><div class="v" id="m-ipd">—</div></div>
     </div>
     <div class="card">
       <h2 id="m-head">សរុបប្រចាំខែ តាមគ្រូពេទ្យ</h2>
@@ -156,7 +168,8 @@ const todayKH = () => new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 
 
 const colorVars = ['--c1','--c2','--c3','--c4','--c5','--c6','--c7','--c8'];
 const css = getComputedStyle(document.documentElement);
-let ROWS = [], DOCS = [], COLORS = {}, VIEW = 'today';
+let ROWS = [], DOCS = [], COLORS = {}, VIEW = 'today', TYPE = 'ALL';
+const isIPD = (r) => r.vt === 'IPD';
 
 function el(tag, attrs = {}, text) {
   const e = document.createElement(tag);
@@ -185,7 +198,8 @@ async function load() {
     ROWS = raw.map(r => ({
       doctor: SPECIAL.includes(r.doctor) ? r.doctor : (display[keyOf(r.doctor)] || r.doctor),
       date: String(r.date).slice(0, 10),
-      time: r.time || ''
+      time: r.time || '',
+      vt: String(r.visit_type || '').trim().toUpperCase()
     }));
 
     const named = [...new Set(ROWS.map(r => r.doctor))].filter(d => !SPECIAL.includes(d)).sort();
@@ -234,21 +248,26 @@ function render() {
     $('v-' + v).hidden = (v !== VIEW);
     $('tab-' + v).setAttribute('aria-selected', String(v === VIEW));
   });
-  $('month').parentElement.style.display = (VIEW === 'today') ? 'none' : '';
+  $('month').style.display = (VIEW === 'today') ? 'none' : '';
+
+  document.querySelectorAll('#seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.t === TYPE)));
+  const BASE = (TYPE === 'ALL') ? ROWS : ROWS.filter(r => r.vt === TYPE);
 
   const m = $('month').value;
-  const monthRows = ROWS.filter(r => r.date.startsWith(m));
+  const monthAll  = ROWS.filter(r => r.date.startsWith(m));   // មិនត្រងប្រភេទ — សម្រាប់បញ្ជីថ្ងៃ និង ជួរ IPD
+  const monthRows = BASE.filter(r => r.date.startsWith(m));
   const rx = monthRows.filter(r => r.doctor !== NO_RX);          // វេជ្ជបញ្ជាពិត
-  const days = [...new Set(monthRows.map(r => r.date))].sort();
+  const days = [...new Set(monthAll.map(r => r.date))].sort();
   const byDoc = DOCS.map(d => ({ d, n: rx.filter(r => r.doctor === d).length })).filter(x => x.n)
                     .sort((a, b) => (a.d === NO_DOCTOR) - (b.d === NO_DOCTOR) || b.n - a.n);
   const docs = byDoc.map(x => x.d);
 
   // ===== ទិដ្ឋភាព ១ : ថ្ងៃនេះ =====
   const td = todayKH();
-  const tRows = ROWS.filter(r => r.date === td);
+  const tRows = BASE.filter(r => r.date === td);
   const tRx = tRows.filter(r => r.doctor !== NO_RX);
   const tNor = tRows.length - tRx.length;
+  const tIpd = ROWS.filter(r => r.date === td && isIPD(r) && r.doctor !== NO_RX).length;
   const tByDoc = DOCS.map(d => ({ d, n: tRx.filter(r => r.doctor === d).length })).filter(x => x.n)
                      .sort((a, b) => (a.d === NO_DOCTOR) - (b.d === NO_DOCTOR) || b.n - a.n);
   $('d-head').textContent = tRows.length ? dayLabel(td) : 'ថ្ងៃនេះ';
@@ -256,6 +275,7 @@ function render() {
   $('d-docs').textContent = fmt(tByDoc.filter(x => x.d !== NO_DOCTOR).length);
   $('d-top').textContent = tByDoc.length && tByDoc[0].d !== NO_DOCTOR ? tByDoc[0].d.replace(/^Dr\.\s*/, '') : '—';
   $('d-nor').textContent = fmt(tNor);
+  $('d-ipd').textContent = fmt(tIpd);
   if (tByDoc.length) barRows('d-bars', tByDoc, tByDoc[0].n);
   else $('d-bars').replaceChildren(el('p', { class: 'note' }, 'មិនទាន់មានទិន្នន័យសម្រាប់ថ្ងៃនេះទេ'));
 
@@ -265,18 +285,21 @@ function render() {
   $('m-days').textContent = fmt(days.length);
   $('m-docs').textContent = fmt(docs.filter(d => d !== NO_DOCTOR).length);
   $('m-avg').textContent = days.length ? fmt(Math.round(rx.length / days.length)) : '—';
+  $('m-ipd').textContent = fmt(monthAll.filter(r => isIPD(r) && r.doctor !== NO_RX).length);
   barRows('m-bars', byDoc, byDoc[0]?.n || 1);
 
   // ===== ចំណងជើងសង្ខេប =====
   const tk = $('takeaway'); tk.replaceChildren();
+  const tsuf = (TYPE === 'ALL') ? '' : ' (' + TYPE + ' ប៉ុណ្ណោះ)';
   if (VIEW === 'today') {
-    if (tRx.length) tk.append(el('b', {}, dayLabel(td)), ' — វេជ្ជបញ្ជា ', el('b', {}, fmt(tRx.length)),
+    if (tRx.length) tk.append(el('b', {}, dayLabel(td)), ' — វេជ្ជបញ្ជា ', el('b', {}, fmt(tRx.length)), tsuf,
       tByDoc[0] && tByDoc[0].d !== NO_DOCTOR ? ' · ច្រើនជាងគេ ' + tByDoc[0].d + ' ' + fmt(tByDoc[0].n) : '');
-    else tk.textContent = 'ថ្ងៃនេះមិនទាន់មានទិន្នន័យទេ';
+    else tk.textContent = 'ថ្ងៃនេះមិនទាន់មានទិន្នន័យទេ' + tsuf;
   } else {
     const top = byDoc.find(x => x.d !== NO_DOCTOR);
-    if (top) tk.append('ខែ ', el('b', {}, monthLabel(m)), ' — វេជ្ជបញ្ជា ', el('b', {}, fmt(rx.length)),
+    if (top) tk.append('ខែ ', el('b', {}, monthLabel(m)), ' — វេជ្ជបញ្ជា ', el('b', {}, fmt(rx.length)), tsuf,
       ' · ច្រើនជាងគេ ', el('b', {}, top.d), ' ', el('b', {}, fmt(top.n)));
+    else tk.textContent = 'ខែ ' + monthLabel(m) + ' — មិនមានទិន្នន័យ' + tsuf;
   }
 
   // ===== ទិដ្ឋភាព ២ : តារាងប្រចាំថ្ងៃ =====
@@ -285,6 +308,7 @@ function render() {
   hr.appendChild(el('th', {}, 'ថ្ងៃ'));
   docs.forEach(d => hr.appendChild(el('th', d === NO_DOCTOR ? { class: 'soft' } : {}, d.replace(/^Dr\.\s*/, ''))));
   hr.appendChild(el('th', {}, 'សរុប'));
+  hr.appendChild(el('th', { class: 'soft' }, 'IPD'));
   hr.appendChild(el('th', { class: 'soft' }, NO_RX));
 
   const tb = t.createTBody();
@@ -304,6 +328,8 @@ function render() {
       if (!n) c.className = 'zero'; else if (d === NO_DOCTOR) c.className = 'soft';
     });
     tr.insertCell().textContent = fmt(dRx.length);
+    const nIpd = monthAll.filter(r => r.date === day && isIPD(r) && r.doctor !== NO_RX).length;
+    const ci = tr.insertCell(); ci.className = nIpd ? 'soft' : 'zero'; ci.textContent = fmt(nIpd);
     const cn = tr.insertCell(); cn.className = 'soft'; cn.textContent = fmt(dAll.length - dRx.length);
   });
 
@@ -311,11 +337,15 @@ function render() {
   tf.insertCell().textContent = 'សរុបខែ';
   byDoc.forEach(x => tf.insertCell().textContent = fmt(x.n));
   tf.insertCell().textContent = fmt(rx.length);
+  tf.insertCell().textContent = fmt(monthAll.filter(r => isIPD(r) && r.doctor !== NO_RX).length);
   tf.insertCell().textContent = fmt(monthRows.length - rx.length);
 }
 
 document.querySelectorAll('.tabs button').forEach(b => {
   b.addEventListener('click', () => { VIEW = b.dataset.view; render(); });
+});
+document.querySelectorAll('#seg button').forEach(b => {
+  b.addEventListener('click', () => { TYPE = b.dataset.t; render(); });
 });
 $('month').addEventListener('change', render);
 $('reload').addEventListener('click', load);
