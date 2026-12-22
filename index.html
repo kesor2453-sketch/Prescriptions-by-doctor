@@ -193,7 +193,8 @@ async function load() {
     const display = {};
     for (const [k, v] of Object.entries(variants)) {
       const best = Object.entries(v).sort((a, b) => b[1] - a[1])[0][0].trim();
-      display[k] = 'Dr. ' + best.replace(/^dr\.?\s*/i, '').toUpperCase();
+      const nm = best.replace(/^dr\.?\s*/i, '').toUpperCase();
+      display[k] = nm ? 'Dr. ' + nm : best;   // "dr" / "DR" ទទេ → ទុកដូចដើម កុំឲ្យក្បាលជួរទទេ
     }
     ROWS = raw.map(r => ({
       doctor: SPECIAL.includes(r.doctor) ? r.doctor : (display[keyOf(r.doctor)] || r.doctor),
